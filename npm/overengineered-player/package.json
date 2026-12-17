@@ -1,0 +1,26 @@
+{
+  "name": "overengineered-player",
+  "version": "0.1.0",
+  "description": "Plays Sandbox Blues, episode 1, in the terminal as coloured characters.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wisdomousai/overengineered-player.git"
+  },
+  "bin": {
+    "overengineered-player": "bin.js"
+  },
+  "files": [
+    "bin.js"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "optionalDependencies": {
+    "overengineered-player-darwin-arm64": "0.1.0",
+    "overengineered-player-darwin-x64": "0.1.0",
+    "overengineered-player-linux-arm64": "0.1.0",
+    "overengineered-player-linux-x64": "0.1.0",
+    "overengineered-player-win32-x64": "0.1.0"
+  }
+}

@@ -1,0 +1,82 @@
+# A published GitHub release vX.Y.Z builds the player for each platform and publishes it to npm:
+# one package per platform holding the binary, then the launcher (npm/overengineered-player)
+# that runs the one npm installed for the machine.
+name: release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: macos-14, target: aarch64-apple-darwin, npm: darwin-arm64 }
+          - { os: macos-14, target: x86_64-apple-darwin, npm: darwin-x64 }
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, npm: linux-x64 }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, npm: linux-arm64 }
+          - { os: windows-2022, target: x86_64-pc-windows-msvc, npm: win32-x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add ${{ matrix.target }}
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.npm }}
+          path: target/${{ matrix.target }}/release/overengineered-player${{ matrix.npm == 'win32-x64' && '.exe' || '' }}
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Check that the tag, Cargo.toml and the launcher have the same version
+        run: |
+          tag=${GITHUB_REF_NAME#v}
+          cargo=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          npm=$(node -p "require('./npm/overengineered-player/package.json').version")
+          echo "tag $tag, Cargo.toml $cargo, launcher $npm"
+          test "$tag" = "$cargo" && test "$tag" = "$npm"
+          node -e "const p=require('./npm/overengineered-player/package.json'); for (const [n,v] of Object.entries(p.optionalDependencies)) if (v !== p.version) { console.error(n, v); process.exit(1) }"
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Publish the platform packages, then the launcher
+        run: |
+          version=$(node -p "require('./npm/overengineered-player/package.json').version")
+          for dir in dist/*; do
+            platform=$(basename "$dir")
+            pkg="npm/build/overengineered-player-$platform"
+            mkdir -p "$pkg/bin"
+            cp "$dir"/* "$pkg/bin/"
+            chmod +x "$pkg"/bin/*
+            PLATFORM="$platform" VERSION="$version" node -e '
+              const { PLATFORM, VERSION } = process.env;
+              const [os, cpu] = PLATFORM.split("-");
+              require("fs").writeFileSync(process.argv[1], JSON.stringify({
+                name: `overengineered-player-${PLATFORM}`,
+                version: VERSION,
+                description: `The overengineered-player binary for ${PLATFORM}.`,
+                license: "MIT",
+                repository: { type: "git", url: "git+https://github.com/wisdomousai/overengineered-player.git" },
+                os: [os],
+                cpu: [cpu],
+                files: ["bin/"],
+              }, null, 2));
+            ' "$pkg/package.json"
+            npm publish "$pkg" --access public --provenance
+          done
+          npm publish npm/overengineered-player --access public --provenance

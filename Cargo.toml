@@ -1,0 +1,21 @@
+[package]
+name = "overengineered-player"
+version = "0.1.0"
+edition = "2024"
+description = "Plays Sandbox Blues, episode 1, in the terminal as coloured characters."
+license = "MIT"
+repository = "https://github.com/wisdomousai/overengineered-player"
+
+[dependencies]
+anyhow = "1.0.105"
+crossterm = "0.29.0"
+openh264 = "0.9.10"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
