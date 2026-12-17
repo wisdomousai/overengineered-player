@@ -1,5 +1,5 @@
-//! The film's picture: an H.264 stream (Annex B, a keyframe every second) that a thread
-//! downloads while it plays. Frames are decoded when they are needed; going back, or far ahead,
+//! The film's picture: an H.264 stream (Annex B, Baseline, a keyframe every `keyint` frames)
+//! that a thread downloads while it plays. Frames are decoded when they are needed; going back, or far ahead,
 //! starts again from the keyframe before the frame.
 
 use std::io::Read;
@@ -36,6 +36,8 @@ pub struct Picture {
     keyframes: Vec<usize>,
     /// How far the stream has been searched for keyframes.
     scanned: usize,
+    /// How many frames the stream has, once the decoder has reached its end.
+    end: Option<usize>,
 }
 
 /// The start of the NAL unit after the one at `from` (both at a 00 00 01 start code), or None
@@ -95,6 +97,7 @@ impl Picture {
             keyint,
             keyframes: Vec::new(),
             scanned: 0,
+            end: None,
         })
     }
 
@@ -123,6 +126,11 @@ impl Picture {
         self.shared.0.lock().unwrap().error.clone()
     }
 
+    /// How many frames the stream has, known once it has been decoded to the end.
+    pub fn frames(&self) -> Option<usize> {
+        self.end
+    }
+
     /// The frame decoded last, as RGB rows of `width` pixels.
     pub fn rgb(&self) -> &[u8] {
         &self.rgb
@@ -149,6 +157,9 @@ impl Picture {
                 let (lock, _) = &*self.shared;
                 let d = lock.lock().unwrap();
                 let Some(start) = nal_start(&d.bytes, self.pos) else {
+                    if d.done {
+                        self.end = Some(self.next);
+                    }
                     return Ok(d.done && self.current.is_some());
                 };
                 let Some(end) = nal_end(&d.bytes, start, d.done) else {

@@ -25,7 +25,11 @@ usage: overengineered-player [source]
 Plays the film at source, a folder or web address holding film.json and picture.h264
 (default: https://overengineered.ch/film/sandbox-blues-1/terminal/).
 
-keys: space pauses, left and right go to the previous and next shot, q quits.";
+keys: space pauses, left and right go to the previous and next shot (10 seconds back or
+forward in a film without shots), q quits.";
+
+/// Seconds the arrow keys move in a film without shots.
+const SKIP: f64 = 10.0;
 
 fn open(source: &str, name: &str) -> Result<Box<dyn Read + Send>> {
     if source.starts_with("http://") || source.starts_with("https://") {
@@ -121,7 +125,8 @@ fn main() -> Result<()> {
 
     let film: Film = serde_json::from_reader(open(&source, "film.json")?).context("film.json")?;
     let shots = film.timeline();
-    let total = shots.last().map_or(0.0, |s| s.end);
+    // A film without shots plays until its picture stream ends.
+    let total = shots.last().map_or(f64::INFINITY, |s| s.end);
     let fps = film.fps;
     let mut picture = Picture::start(open(&source, "picture.h264")?, film.keyint)?;
 
@@ -148,7 +153,7 @@ fn main() -> Result<()> {
         shots
             .iter()
             .position(|s| t < s.end)
-            .unwrap_or(shots.len() - 1)
+            .or(shots.len().checked_sub(1))
     };
 
     loop {
@@ -162,16 +167,17 @@ fn main() -> Result<()> {
                     }
                     KeyCode::Char(' ') => paused = !paused,
                     KeyCode::Right => {
-                        clock = shots.get(shot_at(clock) + 1).map_or(total, |s| s.start);
+                        clock = match shot_at(clock) {
+                            Some(i) => shots.get(i + 1).map_or(total, |s| s.start),
+                            None => clock + SKIP,
+                        };
                     }
                     KeyCode::Left => {
-                        let i = shot_at(clock);
-                        let back = if clock - shots[i].start > 1.0 || i == 0 {
-                            i
-                        } else {
-                            i - 1
+                        clock = match shot_at(clock) {
+                            Some(i) if clock - shots[i].start > 1.0 || i == 0 => shots[i].start,
+                            Some(i) => shots[i - 1].start,
+                            None => (clock - SKIP).max(0.0),
                         };
-                        clock = shots[back].start;
                     }
                     _ => {}
                 },
@@ -193,12 +199,21 @@ fn main() -> Result<()> {
         }
 
         let frame = (clock * fps) as usize;
+        if picture.frames().is_some_and(|n| frame >= n) {
+            return Ok(());
+        }
         match picture.frame(frame)? {
             true => {
                 waiting = false;
                 grid.paint(picture.rgb(), picture.width, picture.height);
-                let i = shot_at(clock);
-                film.draw(&shots, i, clock - shots[i].start, &mut grid, paused);
+                if let Some(i) = shot_at(clock) {
+                    film.draw(&shots, i, clock - shots[i].start, &mut grid);
+                }
+                if paused {
+                    let c = grid.w as i64;
+                    grid.glyph(c - 4, 1, '▌', [200.0; 3], 1.0);
+                    grid.glyph(c - 3, 1, '▌', [200.0; 3], 1.0);
+                }
                 screen.draw(&grid, place.x0, place.y0, &mut out)?;
             }
             false => {

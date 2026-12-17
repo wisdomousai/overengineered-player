@@ -48,7 +48,11 @@ pub struct Film {
     pub fps: f64,
     /// Frames from one keyframe of the picture stream to the next.
     pub keyint: usize,
+    /// The comic's pages and the shots taken from them, for the lines typed into balloons and
+    /// the effects over the picture. A film without shots plays its picture alone.
+    #[serde(default)]
     pages: Vec<Page>,
+    #[serde(default)]
     shots: Vec<Shot>,
 }
 
@@ -249,15 +253,10 @@ impl Film {
     }
 
     /// Draws what goes over the picture of shot `index`, `local` seconds into it.
-    pub fn draw(&self, shots: &[Timed], index: usize, local: f64, grid: &mut Grid, paused: bool) {
+    pub fn draw(&self, shots: &[Timed], index: usize, local: f64, grid: &mut Grid) {
         let view = self.view(&shots[index], index, local);
         self.particles(index, local, &view, grid);
         self.lettering(&shots[index], index, local, &view, grid);
-        if paused {
-            let c = grid.w as i64;
-            grid.glyph(c - 4, 1, '▌', [200.0; 3], 1.0);
-            grid.glyph(c - 3, 1, '▌', [200.0; 3], 1.0);
-        }
     }
 
     fn particles(&self, index: usize, local: f64, view: &View, grid: &mut Grid) {
