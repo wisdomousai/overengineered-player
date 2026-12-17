@@ -79,4 +79,5 @@ jobs:
             ' "$pkg/package.json"
             npm publish "$pkg" --access public --provenance
           done
+          cp README.md npm/overengineered-player/
           npm publish npm/overengineered-player --access public --provenance
